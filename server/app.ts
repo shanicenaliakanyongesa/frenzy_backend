@@ -9,7 +9,7 @@ import { safarisRouter } from './routes/safaris.js'
 
 export function createApp() {
   const app = express()
-  const allowedOrigins = (process.env.CORS_ORIGINS ?? 'https://frenzy-backend-21wj.onrender.com')
+  const allowedOrigins = (process.env.CORS_ORIGINS ?? 'https://frenzy-frontend.vercel.app')
     .split(',')
     .map((origin) => origin.trim())
     .filter(Boolean)
