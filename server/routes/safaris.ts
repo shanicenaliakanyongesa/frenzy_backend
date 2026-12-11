@@ -8,10 +8,15 @@ const listQuerySchema = z.object({
   q: z.string().trim().max(100).optional(),
   category: z.enum(safariCategories).optional(),
   destination: z.string().trim().min(1).max(80).optional(),
+  durationMin: z.coerce.number().int().min(1).max(100).optional(),
+  durationMax: z.coerce.number().int().min(1).max(100).optional(),
   featured: z.enum(['true', 'false']).optional(),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(50).default(24),
-})
+}).refine(
+  ({ durationMin, durationMax }) => durationMin === undefined || durationMax === undefined || durationMin <= durationMax,
+  { message: 'Minimum duration must not exceed maximum duration.', path: ['durationMax'] },
+)
 
 function escapeRegex(value: string) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -63,21 +68,42 @@ safarisRouter.get('/', async (req: Request, res: Response) => {
     return
   }
 
-  const { q, category, destination, featured, page, limit } = parsed.data
+  const { q, category, destination, durationMin, durationMax, featured, page, limit } = parsed.data
   const filter: {
     status: 'published'
     category?: Safari['category']
     destinations?: { $regex: string; $options: 'i' }
+    durationDays?: { $gte?: number; $lte?: number }
     isFeatured?: boolean
-    $or?: ({ title: RegExp } | { destinations: RegExp } | { summary: RegExp })[]
+    $or?: (
+      | { title: RegExp }
+      | { slug: RegExp }
+      | { destinations: RegExp }
+      | { summary: RegExp }
+      | { daysLabel: RegExp }
+      | { category: RegExp }
+    )[]
   } = { status: 'published' }
 
   if (category) filter.category = category
   if (destination) filter.destinations = { $regex: escapeRegex(destination), $options: 'i' }
+  if (durationMin !== undefined || durationMax !== undefined) {
+    filter.durationDays = {
+      ...(durationMin !== undefined ? { $gte: durationMin } : {}),
+      ...(durationMax !== undefined ? { $lte: durationMax } : {}),
+    }
+  }
   if (featured) filter.isFeatured = featured === 'true'
   if (q) {
     const expression = new RegExp(escapeRegex(q), 'i')
-    filter.$or = [{ title: expression }, { destinations: expression }, { summary: expression }]
+    filter.$or = [
+      { title: expression },
+      { slug: expression },
+      { destinations: expression },
+      { summary: expression },
+      { daysLabel: expression },
+      { category: expression },
+    ]
   }
 
   const [safaris, total] = await Promise.all([

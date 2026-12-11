@@ -2,6 +2,7 @@ import { Router, type Request, type Response } from 'express'
 import { z } from 'zod'
 import { requireDatabase } from '../http.js'
 import { InquiryModel } from '../models/Inquiry.js'
+import { sendInquiryNotification } from '../inquiry-notification.js'
 
 const inquirySchema = z
   .object({
@@ -34,5 +35,24 @@ inquiriesRouter.post('/', async (req: Request, res: Response) => {
   }
 
   const inquiry = await InquiryModel.create(parsed.data)
-  res.status(201).json({ data: { id: inquiry.id, status: inquiry.status } })
+  let notificationSent = false
+  try {
+    await sendInquiryNotification({
+      id: inquiry.id,
+      name: inquiry.name,
+      email: inquiry.email ?? undefined,
+      phone: inquiry.phone ?? undefined,
+      adults: inquiry.adults,
+      children: inquiry.children,
+      message: inquiry.message,
+    })
+    notificationSent = true
+  } catch (error: unknown) {
+    const reason = error instanceof Error ? error.message : 'Unknown email delivery error'
+    console.error(`Inquiry notification email failed for inquiry ${inquiry.id}: ${reason}`)
+  }
+
+  res.status(201).json({
+    data: { id: inquiry.id, status: inquiry.status, notificationSent },
+  })
 })
